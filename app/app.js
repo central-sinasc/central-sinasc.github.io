@@ -7,6 +7,7 @@ const APARELHOS = 'central.aparelhos'; // liberacao deste aparelho, por usuario
 const DIAS_SEM_CONTATO = 7;             // depois disso a copia local e apagada
 const estado = { sessao: null, obras: [], conferidoEm: null, offline: false, tela: { nome: 'obras' } };
 let urlAberta = null;     // blob: do arquivo em exibicao
+let visorAberto = null;   // leitor de PDF ou planilha em exibicao
 let passo = 0;            // descarta respostas de telas que ja foram trocadas
 
 /* ---------- Utilidades ---------- */
@@ -179,7 +180,7 @@ function ir(tela) {
   soltarArquivo();
   ({ obras: telaObras, grupo: telaGrupo, obra: telaObra, painel: telaPainel, pasta: telaPasta, arquivo: telaArquivo, senha: () => telaEntrar('alterar') })[tela.nome](tela, passo);
 }
-function soltarArquivo() { if (urlAberta) { URL.revokeObjectURL(urlAberta); urlAberta = null; } }
+function soltarArquivo() { if (visorAberto) { visorAberto.fechar(); visorAberto = null; } if (urlAberta) { URL.revokeObjectURL(urlAberta); urlAberta = null; } }
 
 /* ---------- Icones (traco unico, 24 x 24) ---------- */
 const TRACOS = {
@@ -215,7 +216,7 @@ const dataPainel = p => p.publicadoEm ? 'Atualizado em ' + dataHora(p.publicadoE
 
 /* ---------- Zoom ---------- */
 const ZOOM = 'central.zoom';
-const NIVEIS = [30, 40, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200];
+const NIVEIS = [30, 40, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200, 300, 400];
 const zooms = () => { try { return JSON.parse(localStorage.getItem(ZOOM)) || {}; } catch (e) { return {}; } };
 let zoomAtual = null; // { mudar(passo) } da tela aberta
 /** Botoes de - e +. O tamanho escolhido fica guardado para cada painel e para as telas da Central. */
@@ -510,14 +511,29 @@ async function telaArquivo(t, meu) {
     const r = await pedir('arquivo', { obra: t.obra, id: t.id });
     if (meu !== passo) return;
     const bytes = Uint8Array.from(atob(r.base64), c => c.charCodeAt(0));
-    const ehPdf = r.mime === 'application/pdf';
+    const ehPdf = r.mime === 'application/pdf' || /\.pdf$/i.test(r.nome);
     const ehFoto = /^image\/(png|jpe?g|gif|webp|bmp)$/.test(r.mime);
     // Outros tipos (inclusive HTML) so podem ser baixados, nunca abertos dentro do app.
-    urlAberta = URL.createObjectURL(new Blob([bytes], { type: ehPdf || ehFoto ? r.mime : 'application/octet-stream' }));
+    urlAberta = URL.createObjectURL(new Blob([bytes], { type: ehPdf ? 'application/pdf' : ehFoto ? r.mime : 'application/octet-stream' }));
     const url = urlAberta;
     const salvar = () => el('a', { href: url, download: r.nome }).click();
     baixar.hidden = false; baixar.onclick = salvar;
-    if (ehPdf) {
+    const baixarSo = texto => leitor.replaceChildren(el('div', { class: 'baixar' }, el('p', {}, texto), el('button', { class: 'principal', onclick: salvar }, 'Baixar ' + r.nome)));
+    const planilha = !ehPdf && !ehFoto && VISOR.ehPlanilha(r.nome, r.mime);
+    if (planilha || (ehPdf && !VISOR.pdfDoNavegador())) {
+      let visor;
+      try { visor = await (planilha ? VISOR.abrirPlanilha : VISOR.abrirPdf)(bytes, leitor, r.nome); }
+      catch (e) {
+        console.warn(e);
+        if (meu === passo) baixarSo(/password/i.test(e.name + e.message) ? 'Este arquivo tem senha. Baixe para abrir.' : 'Não foi possível mostrar este arquivo aqui. Baixe para abrir.');
+        return;
+      }
+      if (meu !== passo) return visor.fechar();
+      visorAberto = visor;
+      zoom.replaceWith(controleZoom(planilha ? 'planilhas' : 'pdf', visor.zoom));
+      imprimir.hidden = false;
+      imprimir.onclick = async () => { imprimir.disabled = true; try { await visor.imprimir(); } catch (e) { avisar(e.message || 'Não foi possível imprimir.'); } imprimir.disabled = false; };
+    } else if (ehPdf) {
       const quadro = el('iframe', { title: r.nome, src: url });
       imprimir.hidden = false; imprimir.onclick = () => { quadro.contentWindow.focus(); quadro.contentWindow.print(); };
       leitor.replaceChildren(quadro);
@@ -527,7 +543,7 @@ async function telaArquivo(t, meu) {
       zoom.replaceWith(controleZoom('fotos', z => { foto.style.maxWidth = foto.style.maxHeight = 100 * z + '%'; foto.style.minWidth = z > 1 ? 100 * z + '%' : ''; if (z > 1) foto.style.maxHeight = 'none'; }));
       leitor.replaceChildren(el('div', { class: 'foto' }, foto));
     } else {
-      leitor.replaceChildren(el('div', { class: 'baixar' }, el('p', {}, 'Este arquivo abre no programa do seu aparelho.'), el('button', { class: 'principal', onclick: salvar }, 'Baixar ' + r.nome)));
+      baixarSo('Este arquivo abre no programa do seu aparelho.');
     }
   } catch (e) { falhou(e, leitor, meu, t); }
 }
