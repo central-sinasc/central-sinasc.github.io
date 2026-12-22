@@ -1,0 +1,70 @@
+name: Instalador Windows
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  teste:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Testar o programa
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          Copy-Item ../app ./app -Recurse
+          npm install --no-audit --no-fund
+          npx electron fumaca.js
+          if ($LASTEXITCODE) { exit 1 }
+  windows:
+    needs: teste
+    runs-on: windows-latest
+    permissions:
+      contents: write # publica a versao com o instalador
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Montar o instalador
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          Copy-Item ../app ./app -Recurse
+          npm install --no-audit --no-fund
+          npx electron-builder --win --publish never
+          if ($LASTEXITCODE) { exit 1 }
+          # O programa pronto precisa abrir e mostrar a janela.
+          $exe = Get-ChildItem dist/win-unpacked/*.exe | Select-Object -First 1
+          $p = Start-Process $exe.FullName -PassThru
+          Start-Sleep 15
+          $p.Refresh()
+          if ($p.HasExited) { throw 'O programa fechou sozinho.' }
+          "Janela: $($p.MainWindowTitle)"
+          if (-not $p.MainWindowTitle) { throw 'O programa abriu sem janela.' }
+          Stop-Process -Id $p.Id -Force
+          Get-FileHash dist/*.exe | Format-List
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: instalador-windows
+          path: desktop/dist/*.exe
+          if-no-files-found: error
+          retention-days: 14
+      # O link .../releases/latest/download/Central-de-Obras-Sinasc-Painel-Web.exe sempre baixa a versao mais nova.
+      - name: Publicar a versao
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          Copy-Item "dist/Instalar-Central-de-Obras-Sinasc-$v.exe" Central-de-Obras-Sinasc-Painel-Web.exe
+          gh release create "v$v" Central-de-Obras-Sinasc-Painel-Web.exe --title "Central de Obras Sinasc - Painel Web $v" --notes "Instalador para Windows."
+          if ($LASTEXITCODE) { exit 1 }
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
