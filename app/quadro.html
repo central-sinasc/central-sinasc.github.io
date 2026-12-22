@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Painel</title>
+<script>
+// Moldura isolada: recebe o painel uma unica vez, somente da Central.
+addEventListener('message', function receber(e) {
+  if (self.origin !== 'null') return; // fora do isolamento nao faz nada
+  if (e.source !== parent || !e.data || typeof e.data.central !== 'string') return;
+  removeEventListener('message', receber);
+  document.open(); document.write(e.data.central); document.close();
+});
+</script></head><body></body></html>
