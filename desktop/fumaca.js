@@ -17,6 +17,8 @@ app.on('browser-window-created', (_, janela) => {
         ok('sem acesso ao Windows', typeof require === 'undefined' && typeof process === 'undefined');
         ok('copia local', await new Promise(s => { const q = indexedDB.open('teste', 1); q.onsuccess = () => s(true); q.onerror = () => s(false); }));
         { const s = document.querySelector('#senha'), v = document.querySelector('.senha .ver'); v.click(); const aberta = s.type; v.click(); ok('mostrar senha', aberta === 'text' && s.type === 'password'); }
+        ok('leitor de PDF do Windows', VISOR.pdfDoNavegador());
+        { const d = document.createElement('div'); await VISOR.abrirPlanilha(new TextEncoder().encode('Item;Aço'), d, 'teste.csv'); ok('planilha abre', [...d.querySelectorAll('td')].map(x => x.textContent).join() === 'Item,Aço'); }
         // Usuario inventado: o servico real precisa responder que o aparelho nao foi liberado.
         document.querySelector('#usuario').value = 'teste-automatico'; document.querySelector('#senha').value = 'nao-existe-123';
         document.querySelector('button.principal').click();
