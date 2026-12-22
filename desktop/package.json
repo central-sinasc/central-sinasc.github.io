@@ -1,0 +1,33 @@
+{
+  "name": "central-de-obras-sinasc",
+  "productName": "Central de Obras Sinasc",
+  "version": "0.3.0",
+  "description": "Central de Obras Sinasc",
+  "author": "Sinasc",
+  "private": true,
+  "main": "main.js",
+  "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" },
+  "build": {
+    "appId": "br.com.sinasc.centraldeobras",
+    "productName": "Central de Obras Sinasc",
+    "files": ["main.js", "app/**/*"],
+    "electronLanguages": ["pt-BR"],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.ico" },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Central de Obras Sinasc",
+      "uninstallDisplayName": "Central de Obras Sinasc",
+      "artifactName": "Instalar-Central-de-Obras-Sinasc-${version}.${ext}"
+    }
+  }
+}
